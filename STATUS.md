@@ -14,6 +14,28 @@
 > rate, a graded intelligibility measure (WER is at its floor). The Round-9 snapshot below
 > is **historical**.
 
+> **2026-12-11 (instrument check, before Round 25 resumes):** the envelope-drive
+> alternative opened at `42f67a2` is **dropped — it fails its known-answer test in
+> every variant**, even after fixing the two bugs it carried: the unit mismatch
+> (a ln|S| envelope compared against a dB model at 4.343 instead of 8.686) and the
+> missing source-tilt term. Poles collapse onto the 4200/4800 ceiling in all four
+> variants (keep=30/80/140, 4 and 5 poles); the tilt parameter runs to its +10 dB/oct
+> bound trying to fake a slope. Two provisional explanations: the render's per-formant
+> unity gains make per-formant amplitude non-identifiable, and a strong fine-grained
+> cepstral truncation smears F1. Not conclusive — the fitter is simply not fit for
+> duty, so it does not get a say.
+> What does pass: **librosa LPC, order 14, 16 kHz, steady-state median** recovers the
+> genome's designed F1/F2/F3 to **5.8% mean error across the 12 synthesized vowels**
+> (F2/F3 within 2–5%; F1 low by 7–14% on every vowel except /i/, which reads +29% —
+> the known F1 harmonic starvation). So the synthetic reference renders are trustworthy
+> and one instrument can clear the check.
+> The same tracker on the eight hVd naturals lands **3/16 inside the textbook F1/F2
+> bands with wide frame-to-frame spread**, and the carriers' F0 spans **90–171 Hz**
+> across the eight files — which a single talker would not produce. The textbook bands
+> (one adult male baseline) are therefore the next suspect ruler, not necessarily the
+> tracker. Next instrument step: establish the carriers' provenance/pitch and compare
+> tracker against per-file spectral peaks rather than a fixed band.
+
 ## Current Status (2026-11-09, Round 9) — HISTORICAL
 
 ### Phase 1 — COMPLETE ✓
