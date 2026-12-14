@@ -106,14 +106,48 @@ four flagged words were flagged by a broken instrument.
 | `had`, `hood`, `who'd`, `heed` outside the band | **retracted** — instrument not validated for those vowels when measured |
 | the clone reference is unstable run-to-run on /i/ (F1 633 → 234) | **stands** — that is a raw measurement, no formant tracking involved |
 
-## 7. Next
+## 7b. v3 — the bandwidth filter was the real bug
 
-1. Raise the LPC order and drop the 200 Hz pole floor for the high vowels; re-validate on
-   the same 379 files until /i/ and /u/ clear a stated error bound. **No comparison of a
-   vowel's formants is reported until the tracker clears that bound for that vowel.**
-2. Re-do the eight-word comparison with v2 (or v3) over all 48 women, not one clone.
-3. Only then re-run the hVd intelligibility assay with the human audio as the oracle's
-   reference, replacing `clone_ref_*`.
+v1/v2 rejected poles with `|r| >= 0.995`. Since `B = -ln(r) · fs / π`, that is **B ≈ 25 Hz** —
+the filter was keeping only near-perfectly-narrow artifacts and **discarding every genuine
+formant pole** (real bandwidths are 50–150 Hz). That single line explains the catastrophic
+per-vowel failures in §4/§5.
+
+v3 keeps poles by an explicit bandwidth window (40–600 Hz, ceiling swept) and picks the
+ordered triple nearest the previous frame.
+
+| tracker | F1 med | F1 mean \|e\| | F2 med | F2 mean \|e\| | F3 mean \|e\| | F1 within 10% | F2 within 10% |
+|---|---|---|---|---|---|---|---|
+| v1 | −2.0 | 59.8 | −0.9 | 33.1 | 14.7 | 51% | 47% |
+| v2 | −1.1 | 59.3 | +1.6 | 25.2 | 10.9 | 58% | 62% |
+| **v3 (order 14, bw_hi 600)** | −1.9 | **14.0** | +0.1 | **20.8** | **8.4** | **72%** | **69%** |
+| v3 (order 14, bw_hi 1400) | −2.3 | 15.6 | −0.1 | 20.2 | **7.1** | 69% | 70% |
+
+Per vowel at order 14: **`heed` /i/ is fixed** (F1 mean error 238% → **4.5%**, F2 2.6%),
+`had`/`head`/`hod`/`hud` sit at 6.5–11.6% mean error, `hid` and `hood` F1 are fine.
+
+**Still not cleared: `whod` /u/** — F1 median +7.9% but mean absolute error 47%, F2 62%.
+It improves with order (best at order 20: +7.9 / +11.3 median, 37/48 files with F1 < 800)
+but order 20 wrecks the other vowels (F1 within-10% collapses 72% → 13%). **No single global
+configuration serves all eight vowels.** `hood` /ʊ/ F2 is also weak (~30% mean error).
+
+Coverage/accuracy tradeoff, stated: order 14 measures 88–90% of human files; order 20
+measures 99%. A file counts as unmeasurable when fewer than three poles survive the
+bandwidth window in a frame.
+
+**Consequence for method, and this is the important part:** the human bands and the synth
+measurements must come from the **same instrument**, or the comparison measures the
+instruments rather than the voices. `data/hillenbrand_bands_v3.csv` is the human reference
+recomputed with v3 — and where it can be checked against the published numbers it agrees
+(e.g. `hud`: v3 717/1452 Hz vs published women 760/1416).
+
+## 8. Next
+
+1. `/u/` needs either a per-vowel configuration (the reference bands are per-vowel already)
+   or a different estimator (cepstral / Praeger-style Burg with adaptive order). Until then
+   **no claim about /u/ formants is reported.**
+2. Re-do the eight-word comparison against all 48 women with v3, same instrument both sides.
+3. Only then re-run the hVd intelligibility assay with human audio replacing `clone_ref_*`.
 
 ## Reproduce
 
