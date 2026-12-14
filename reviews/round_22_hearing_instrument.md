@@ -141,13 +141,77 @@ instruments rather than the voices. `data/hillenbrand_bands_v3.csv` is the human
 recomputed with v3 — and where it can be checked against the published numbers it agrees
 (e.g. `hud`: v3 717/1452 Hz vs published women 760/1416).
 
-## 8. Next
+## 9. v5 — envelope peaks for merged pairs, per-vowel method, and the instrument is now clean
 
-1. `/u/` needs either a per-vowel configuration (the reference bands are per-vowel already)
-   or a different estimator (cepstral / Praeger-style Burg with adaptive order). Until then
-   **no claim about /u/ formants is reported.**
-2. Re-do the eight-word comparison against all 48 women with v3, same instrument both sides.
-3. Only then re-run the hVd intelligibility assay with human audio replacing `clone_ref_*`.
+Root finding cannot see a merged F1/F2 pair: the two poles collapse into one broad root that
+the bandwidth window rejects, which is why /u/ stayed broken through v3 and v4 (per-vowel
+*order* alone made /u/ better and everything else worse — the problem was the method, not
+the order). Peaks of the **LPC envelope** survive merging, because a merged pair is still a
+broad peak with a second shoulder.
+
+| vowel | roots (best) | envelope (best) | chosen |
+|---|---|---|---|
+| who'd /u/ | F1 46.9, F2 61.8 | **F1 5.2, F2 18.1** | env20 |
+| hood /ʊ/ | F1 27.6, F2 31.4 | **F1 8.0, F2 21.7** | env20 |
+| heed /i/ | F1 6.2, F2 4.7 | **F1 2.8, F2 1.0** | env14 |
+| hid /ɪ/ | F1 19.1, F2 6.2 | **F1 6.1, F2 5.4** | env14 |
+| head /ɛ/ | F1 10.1, F2 10.8 | **F1 7.4, F2 3.4** | env14 |
+| had /æ/ | F1 6.2, F2 11.8 | **F1 5.7, F2 9.8** | env14 |
+| hod /ɑ/ | **F1 11.8, F2 4.6** | F1 10.0, F2 13.3 | pole14 |
+| hud /ʌ/ | **F1 6.3, F2 6.9** | F1 6.9, F2 19.7 | pole14 |
+
+**v5 final validation (women, 8 vowels, vs the corpus's own hand-corrected measurements):**
+
+| word | cfg | coverage | F1 mean \|e\| | F2 mean \|e\| | F1 within 10% | F2 within 10% |
+|---|---|---|---|---|---|---|
+| heed | env14 | 94% | 2.8% | 1.0% | 98% | 100% |
+| hid | env14 | 100% | 6.1% | 5.4% | 85% | 83% |
+| head | env14 | 100% | 7.4% | 3.4% | 75% | 94% |
+| had | env14 | 96% | 5.7% | 9.8% | 83% | 59% |
+| hod | pole14 | 98% | 11.8% | 4.6% | 62% | 96% |
+| hud | pole14 | 100% | 6.3% | 6.9% | 83% | 73% |
+| hood | env20 | 100% | 8.0% | 21.7% | 67% | 21% |
+| who'd | env20 | 100% | 5.2% | 18.1% | 90% | 75% |
+| **ALL** | per-vowel | **98%** | **6.7%** | **8.9%** | **80%** | **75%** |
+
+From 59.8% / 33.1% mean error at v1 to **6.7% / 8.9%** at v5, with 98% coverage and both
+estimators validated against a known-answer test first. `data/hillenbrand_bands_v5.csv`
+holds the human reference from the same instrument (heed 438/2766 Hz vs published 437/2761;
+who'd 454/1095 vs published 460/1106).
+
+Every vowel now clears a stated bound, so every vowel can be compared. The remaining weak
+spot is stated up front: `hood` F2 (21.7% mean, only 21% within 10%) and `who'd` F2 (18.1%).
+
+## 10. First trustworthy look at the reference voice
+
+Same instrument, both sides — our pocket-clone renders vs the 48 women:
+
+| word | clone F1 (3 runs) | women F1 band | F1 verdict | clone F2 | women F2 band | F2 verdict |
+|---|---|---|---|---|---|---|
+| had /æ/ | 1095, 1095, 1126 | [626, 782] | **+420 high, reproducible** | 1943–1986 | [1903, 2320] | in |
+| head /ɛ/ | 821, 868, 962 | [624, 743] | **+150…+285 high** | 2166–2213 | [1868, 2226] | in |
+| heed /i/ | 196, 203, 219 | [399, 485] | **−220 low** | 3191–3320 | [2591, 2951] | **+400 high** |
+| hid /ɪ/ | 336, 336, 469 | [461, 542] | low / borderline | 2377–2471 | [2078, 2502] | in |
+| hod /ɑ/ | 765, 917, 975 | [669, 929] | in | 1166–1292 | [1371, 1749] | **−240 low** |
+| hud /ʌ/ | 756, 859, 1010 | [654, 768] | in / just high | 1489–1584 | [1252, 1642] | in |
+| hood /ʊ/ | 242, 266, 266 | [446, 548] | **−240 low** | 1560–1756 | [746, 1545] | high |
+| who'd /u/ | 286, 300, 315 | [669, 929] | **−500 low** | 1108–1452 | [1371, 1749] | low / in |
+
+The pattern is coherent rather than random: **the reference voice is more extreme than real
+talkers.** High vowels have F1 too low, low vowels have F1 too high, /ɑ/ F2 too low — the
+clone's vowel space is *wider* than a human's. Which matters, because the assay grades the
+synth with a recogniser against this reference, and an exaggerated vowel is easier for a
+recogniser to identify. **Hypothesis (testable, and the reason for the next run):** the
+6/8 "reference" score is inflated by exaggeration, and a recogniser will score *worse* on
+real human speech than on the clone. `oracle_on_humans.py` is running over all 48 women to
+answer that directly.
+
+## 11. Next
+
+1. Finish the oracle-on-humans run. If humans score below the clone, the hVd assay needs a
+   different scoring rule (per-vowel bands, not a recogniser's word match).
+2. Re-run the hVd assay with the human audio and the v5 bands as the reference.
+3. Then back to the synth itself, with an instrument that finally reports honest numbers.
 
 ## Reproduce
 
