@@ -341,8 +341,19 @@ def render_plan_v3(plan, genome, overrides=None):
     'f0_target' (Hz), 'rd' (LF openness), and 'effect_scale' (dict of effect
     name -> depth multiplier). None (default) leaves the render unchanged.
     """
+    import dataclasses
     import frame_renderer as fr
     from time_varying import build_f0_track, apply_transitions, _lf_source_frame
+
+    overrides = overrides or {}
+
+    # Population-lens levers (Gate 3 style, off by default). Measured against the stock pocket
+    # voice on 45 aligned words, this voice is +93% in spectral centroid and 5.3 dB/oct flatter
+    # in tilt, and carries 2.6 semitones of pitch movement where the accepted voice carries 4.8.
+    rs = overrides.get("register_scale")
+    if rs is not None:
+        plan = dataclasses.replace(
+            plan, style=dataclasses.replace(plan.style, register_scale=float(rs)))
 
     # Prosody FIRST: the planner reassigns segment timings, so the output
     # buffer must be sized from the planned durations, not the pre-plan ones.
@@ -507,6 +518,14 @@ def render_plan_v3(plan, genome, overrides=None):
     # Radiation
     output = np.diff(output, prepend=output[0])
 
+    # Optional extra high-frequency roll-off (population-lens lever). Zero-phase one-pole low
+    # pass: the accepted voice sits ~5 dB/oct darker than this one on the same words.
+    if overrides.get("extra_tilt_hz"):
+        from scipy.signal import butter, filtfilt
+        fc = float(overrides["extra_tilt_hz"])
+        b, a = butter(1, min(max(fc, 200.0), 0.45 * SR) / (SR / 2), btype="low")
+        output = filtfilt(b, a, output)
+
     # ── Post-stage (as tracks, not post-processing) ──────────────────
 
     # 1. Fixed tilt (not re-fitted per signal)
@@ -591,7 +610,8 @@ def render_plan_v3(plan, genome, overrides=None):
         n_cons = t1_s - t0_s
         if n_cons <= 0:
             continue
-        output[t0_s:t1_s] += cons_audio[:n_cons] * CONSONANT_GAIN
+        output[t0_s:t1_s] += cons_audio[:n_cons] * float(
+            overrides.get("consonant_gain", CONSONANT_GAIN))
 
 
     # Normalize
