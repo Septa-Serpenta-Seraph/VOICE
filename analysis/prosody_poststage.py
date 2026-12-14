@@ -327,7 +327,11 @@ def synthesize_segment_consonant(seg, sr, seed, next_formants=None):
         return synthesize_nasal(key, duration=dur, sr=sr, seed=seed)
 
     from consonants_v2 import synthesize_consonant
-    return synthesize_consonant(seg.phone, dur, sr, rng=np.random.default_rng(seed))
+    # Round 23: the stop branch accepted following_vowel_formants and never received it, so
+    # burst spectra and the burst->vowel locus ring were absent. Pass what the fricative branch
+    # already gets.
+    return synthesize_consonant(seg.phone, dur, sr, rng=np.random.default_rng(seed),
+                                following_vowel_formants=next_formants)
 
 
 def render_plan_v3(plan, genome, overrides=None):
@@ -460,6 +464,11 @@ def render_plan_v3(plan, genome, overrides=None):
     # Run resonators
     output = np.zeros(n_total)
     resonator_state = {}
+    # Per-formant output gains: genome field if present, overridable per render (Gate 3 lever).
+    # The parallel bank sums its four resonators at unity, which is a choice, not a law: real
+    # vowels have F1 dominant and higher formants progressively weaker.
+    formant_gains = dict((genome.get("filter", {}) or {}).get("formant_gains", {}) or {})
+    formant_gains.update(overrides.get("formant_gains", {}) or {})
 
     for frame_start in range(0, n_total, FRAME_SAMPLES):
         frame_end = min(frame_start + FRAME_SAMPLES, n_total)
@@ -480,7 +489,7 @@ def render_plan_v3(plan, genome, overrides=None):
             frame_source = source[frame_start:frame_end]
             out, zi_new = _lfilter_safe(b, a, frame_source, zi)
             resonator_state[fname] = zi_new
-            output[frame_start:frame_end] += out
+            output[frame_start:frame_end] += out * float(formant_gains.get(fname, 1.0))
 
     # Radiation
     output = np.diff(output, prepend=output[0])

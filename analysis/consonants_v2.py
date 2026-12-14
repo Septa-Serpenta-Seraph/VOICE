@@ -85,11 +85,31 @@ def synthesize_stop(phone, duration, sr=SR, rng=None, following_vowel_formants=N
     burst_end = burst_start + burst_samples
     if burst_end <= n_samples and burst_samples > 0:
         burst_bw = 1000 if info["place"] == "bilabial" else 2000
-        burst = _bandpass_noise(burst_samples, burst_center, burst_bw, sr, rng)
+        # Burst spectrum varies with the FOLLOWING vowel: energy concentrates near that vowel's
+        # F2/F3 loci. Mixing the burst centre toward the following F2 is the cheap half of a
+        # cue the ear expects and this synthesizer never provided.
+        burst_center_eff = float(burst_center)
+        if following_vowel_formants:
+            f2 = float(following_vowel_formants.get("F2", 0) or 0)
+            if 300.0 < f2 < 6000.0:
+                burst_center_eff = 0.6 * burst_center_eff + 0.4 * f2
+        burst_center_eff = min(max(burst_center_eff, 400.0), 8000.0)
+        burst = _bandpass_noise(burst_samples, burst_center_eff, burst_bw, sr, rng)
         # Decay envelope
         t_burst = np.arange(burst_samples) / sr
         envelope = np.exp(-t_burst / 0.002)
         output[burst_start:burst_end] = burst * envelope * 0.6
+
+        # 2b. Transition tail: the burst keeps ringing at the following vowel's F2 for ~25 ms
+        # (locus cue). Written into the stop's own segment so the vowel can start at its
+        # steady-state target instead of gliding in from nowhere.
+        if following_vowel_formants:
+            f2_t = float(following_vowel_formants.get("F2", 0) or 0)
+            tail = min(int(0.025 * sr), n_samples - burst_end)
+            if f2_t > 200.0 and tail > 0:
+                t_t = np.arange(tail) / sr
+                ring = np.sin(2 * np.pi * f2_t * t_t) * np.exp(-t_t / 0.010)
+                output[burst_end:burst_end + tail] += 0.10 * ring
 
     # 3. Aspiration (VOT) — only for unvoiced stops
     asp_start = burst_end
@@ -279,9 +299,10 @@ def synthesize_glide(phone, duration, sr=SR, rng=None):
 
 # ── Dispatch ─────────────────────────────────────────────────────────────
 
-def synthesize_consonant(phone, duration, sr=SR, rng=None):
+def synthesize_consonant(phone, duration, sr=SR, rng=None, following_vowel_formants=None):
     if phone in STOP_INFO:
-        return synthesize_stop(phone, duration, sr, rng)
+        return synthesize_stop(phone, duration, sr, rng,
+                               following_vowel_formants=following_vowel_formants)
     elif phone in ("tʃ", "dʒ"):
         return synthesize_affricate(phone, duration, sr, rng)
     elif phone in LIQUID_FORMANTS:
