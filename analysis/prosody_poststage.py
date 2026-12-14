@@ -450,7 +450,12 @@ def render_plan_v3(plan, genome, overrides=None):
             vowel_mask[t0_s:t1_s] = 1.0
     from scipy.ndimage import gaussian_filter1d
     vowel_mask = gaussian_filter1d(vowel_mask, sigma=max(1, int(0.004 * SR)))
-    source = source * vowel_mask
+    # Gate 3 diagnostic: vowel_gate=False leaves the glottal source running through consonants,
+    # which is what real speech does (voicing continues through voiced consonants, and the
+    # formant transitions are what make an utterance intelligible). The hard gate switches the
+    # voice off ~10 times in a 2.8 s sentence, which is audible as an amplitude-chopped vowel.
+    if overrides.get("vowel_gate", True):
+        source = source * vowel_mask
 
     # Run resonators
     output = np.zeros(n_total)
