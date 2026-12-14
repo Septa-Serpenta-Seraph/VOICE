@@ -66,6 +66,7 @@ def main():
               f"{old[1]:8.0f} {b['F2']:9.0f} {b['F2']-old[1]:+6.0f}")
 
     from scipy.io import wavfile
+    from render_plan import SR as SYNTH_SR
 
     for tag, g in (("orig", grid), ("recal", new_grid)):
         gen = dict(genome)
@@ -73,7 +74,9 @@ def main():
         for word in WORD_VOWEL:
             a = render_plan_v3(build_plan(word, style=Style(seed=42)), gen)
             p = os.path.join(outdir, tag, f"hvd_{word}.wav")
-            wavfile.write(p, 24000, (np.clip(a, -1, 1) * 32767).astype(np.int16))
+            # SYNTH_SR, not a guess: writing 48 kHz samples into a 24 kHz header halves every
+            # formant on playback and invents defects that are not in the audio.
+            wavfile.write(p, SYNTH_SR, (np.clip(a, -1, 1) * 32767).astype(np.int16))
         print(f"rendered 8 carriers -> {outdir}/{tag}/")
 
     # a spoken line through each grid, so the change can be heard and not only measured
@@ -82,7 +85,7 @@ def main():
         gen["vowel_grid"] = g
         a = render_plan_v3(build_plan("the moon is up and I am here with you", style=Style(seed=42)), gen)
         p = os.path.join(outdir, f"line_{tag}.wav")
-        wavfile.write(p, 24000, (np.clip(a, -1, 1) * 32767).astype(np.int16))
+        wavfile.write(p, SYNTH_SR, (np.clip(a, -1, 1) * 32767).astype(np.int16))
         print(f"rendered line_{tag}.wav ({len(a)/24000:.2f} s)")
 
     yaml.safe_dump({"vowel_grid_recalibrated": new_grid},

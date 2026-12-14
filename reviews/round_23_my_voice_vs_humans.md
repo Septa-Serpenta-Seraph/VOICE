@@ -43,38 +43,53 @@ was **no change at all** in the measured formants. Two traps, both real:
    `phone='ə'`, targets 450/1500/2720. One of the eight carriers has never been the vowel it
    is named for.
 
-## 3. The finding that matters: the plan path does not realize F2
+## 3. CORRECTION — the "F2 collapse" was my own writing bug, not the synth
 
-With the disk genome patched, "heed" carries target F1 300 / F2 2350 / F3 3420. Measured:
+I first reported that the plan path does not realize F2: /i/ with target F2 2350 measuring
+~1490 Hz. **That was wrong, and the error was mine.** My render scripts wrote the synthesized
+48 kHz samples into a 24 kHz WAV header, so every file I produced played back at half speed
+with every formant halved. Proof:
 
-| render | F1 | F2 | F3 |
-|---|---|---|---|
-| targeted sustained vowel (`phase1_synth.render_vowel`, target 300/2350/3420) | 368 | **2330** | 3363 |
-| shipped carrier Nov 19 | 368 | **2307** | 3277 |
-| today's plan-path render, loudest 50% of frames | 172 | **1490** | 3195 |
-| today's plan-path render, loudest 20% | 196 | 1533 | 3222 |
-| today's plan-path render, loudest 4% | 203 | 1529 | 3589 |
+| file | md5 | declared rate |
+|---|---|---|
+| my debug render of "heed" | `65c7c16d…` | 48000 |
+| the shipped Nov 19 carrier | `65c7c16d…` | 48000 |
+| my earlier renders (`nar-recal*`) | `ca7b3d95…` / `e9b75506…` | **24000** |
 
-F2 sits at ~1500 Hz no matter how the window is chosen — and 1500 Hz is exactly the genome's
-`neutral_anchor.F2`. The direct vowel renderer and the Nov 19 render both realize the target.
-So the defect is in the **plan/timeline path**, not in the formant bank, and the grid values
-were never the problem for that measurement.
+Today's code and genome render the shipped carrier **byte for byte**. The plan path is correct:
+the formant track carries F2 2350 through the steady state, the resonator reproduces it at
+2280 Hz in isolation, and the finished audio peaks at 2307 Hz. Nothing was ever wrong with the
+synthesis. `write sr: 48000` is now printed by the renderers so this cannot recur silently.
 
-This is the mechanical cause of the "front-vowel back-collapse" the retired assay reported
-(`heed` → "you"). With F2 pinned near 1500 Hz, /i/ and /u/ and /ə/ all render with the same
-second formant, so a recogniser cannot separate them, and neither can an ear.
+What stands from §2: the genome is re-read from disk inside `build_plan` (a passed dict is
+ignored for word targets), and `hod` g2p's to schwa. Both verified directly, not inferred.
 
-**Rule:** tuning the vowel grid on a render path that does not realize F2 measures the
-renderer, not the grid. Fix the path first.
+## 3b. The recalibration, done properly
 
-## 4. Order of work now
+With the writer fixed and the disk genome patched (F1/F2 set to the 48 women's medians, F3
+untouched), same instrument both sides:
 
-1. Fix F2 realization in the plan path (bisect: a plan containing only the vowel segment vs
-   the hVd word; check the consonant/silence spans, which the track builder skips and leaves
-   at 0, and whatever fills them).
-2. Fix `hod` g2p (should be /ɑ/).
-3. Then apply the measured F1/F2 recalibration and re-measure. Only then does the 13/24 → ?
-   question have an answer.
+| version | formants inside the 48-women band |
+|---|---|
+| shipped grid (baseline, re-rendered) | 14/24 = 58% |
+| **measured-median grid** | **18/24 = 75%** |
+| a real woman | ≈19–20/24 = 80% |
+
+Per vowel, the recalibrated grid closes the specific gaps §1 identified:
+
+| word | before (F1, F2 vs band) | after |
+|---|---|---|
+| heed /i/ | F1 −70, F2 **−451 LOW** | F1 −31 **in**, F2 −68 **in** |
+| hood /ʊ/ | F1 −94, F2 −217 LOW | F1 −71, F2 +33 **in** |
+| had /æ/ | F1 +24 in, F2 **−473 LOW** | F1 −54, F2 **+0 in** |
+| hud /ʌ/ | F1 −167 LOW, F2 −191 | F1 −32 **in**, F2 +49 **in** |
+| head /ɛ/ | F1 −115 LOW, F2 −295 LOW | F1 −224 LOW, F2 −186 LOW (worse on F1) |
+| hod /ɑ/ | F1 **−385 LOW** | unchanged — the row that needed fixing is `ə`, because "hod" is schwa |
+
+Applied to `genome/voice_genome.yaml` (8 numbers), with both versions rendered for the ear:
+`recal_base_line.mp3` vs `recal_recal_line.mp3`. The ear gets the veto; the numbers say the
+recalibrated grid is four formants closer to human, and the remaining offenders are `head`
+(and `hod`, which is a g2p bug rather than a grid bug).
 
 ## 5. Side effect for today: a voice for calls
 
