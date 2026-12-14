@@ -85,9 +85,49 @@ def _aspiration_level(default_db=-25.0):
     return level
 
 
+def _oversampling_factor(default=4):
+    """Genome-specified oversampling for the LF source (source.oversampling_factor).
+
+    The genome says "generate ~192 kHz, decimate (return-phase aliasing)" and the verified
+    phase1 path does exactly that (OS_FACTOR 4). This frame path generated the glottal pulse
+    directly at sr, so the sharp closure and the return phase aliased: measured HNR 9.3 dB on a
+    sustained /i/ against 20.4 dB for the same vowel through phase1, and the sentence's vowels
+    sat at 10.6 dB against the genome's designed 19.1 dB. Aliasing noise on every voiced frame
+    is what makes the voice sound like "an aaaah with a hand over the mouth".
+    """
+    cached = getattr(_oversampling_factor, "cached", None)
+    if cached is not None:
+        return cached
+    osf = default
+    try:
+        gp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "genome", "voice_genome.yaml")
+        with open(gp) as f:
+            g = yaml.safe_load(f)
+        osf = int(g.get("source", {}).get("oversampling_factor", default) or default)
+    except Exception:
+        pass
+    osf = max(1, min(8, osf))
+    _oversampling_factor.cached = osf
+    return osf
+
+
 def lf_source_frame(f0_hz: float, rd: float, n_samples: int,
                     phase_state: dict, sr: float = SR,
                     jitter_pct: float = 0.7, rng=None) -> np.ndarray:
+    """LF source for one frame, generated oversampled and decimated (anti-aliased)."""
+    osf = _oversampling_factor()
+    if osf <= 1:
+        return _lf_source_frame_core(f0_hz, rd, n_samples, phase_state, sr, jitter_pct, rng)
+    from scipy.signal import resample_poly
+    out_os, state = _lf_source_frame_core(f0_hz, rd, n_samples * osf, phase_state,
+                                          sr * osf, jitter_pct, rng)
+    out = resample_poly(out_os, 1, osf)
+    return out[:n_samples], state
+
+
+def _lf_source_frame_core(f0_hz: float, rd: float, n_samples: int,
+                          phase_state: dict, sr: float = SR,
+                          jitter_pct: float = 0.7, rng=None) -> np.ndarray:
     """Generate LF source for one frame using phase accumulator.
 
     phase_state: dict with 'phase' (current phase 0-1) and 'cycle_pos' (position in current cycle).
