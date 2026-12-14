@@ -58,22 +58,28 @@ def word_error(ref, hyp):
     return dp[m] / n
 
 def transcribe(paths):
-    snippet = f'''
-import json, glob
-from faster_whisper import WhisperModel
-m = glob.glob("{MODEL_GLOB}")[0]
-model = WhisperModel(m, device="cpu", compute_type="int8", local_files_only=True)
-out = []
-for p in {json.dumps(paths)}:
-    segs,_ = model.transcribe(p, beam_size=5, language="en")
-    out.append(" ".join(s.text.strip() for s in segs))
-print("###JSON###" + json.dumps(out))
-'''
-    r = subprocess.run([PY_WHISPER, "-c", snippet], capture_output=True, text=True, timeout=300)
-    line = [l for l in r.stdout.splitlines() if l.startswith("###JSON###")]
-    if not line:
-        raise RuntimeError("whisper failed: " + r.stderr[-500:])
-    return json.loads(line[0].replace("###JSON###", "", 1))
+    """Independent oracle, in process. The old version shelled out to a venv python that no
+    longer exists on this machine (installs/.../ae43a1f5...); the oracle is the same model, run
+    from whatever environment this script is invoked in (uv run --with faster-whisper)."""
+    from faster_whisper import WhisperModel
+    import librosa
+    import soundfile as sf
+    model = WhisperModel("base", device="cpu", compute_type="int8")
+    out = []
+    for p in paths:
+        # Pass the array, not the path: this PyAV build rejects the metadata_errors kwarg that
+        # faster-whisper's decode_audio passes, which is the long-standing oracle failure.
+        # AND resample to 16 kHz: when you hand transcribe() an array it assumes 16 kHz, so a
+        # 48 kHz render would be read three times too slow (every ASR verdict today before this
+        # fix was measured on slow-motion audio).
+        y, sr = sf.read(p)
+        if y.ndim > 1:
+            y = y.mean(1)
+        if sr != 16000:
+            y = librosa.resample(y.astype(np.float64), orig_sr=sr, target_sr=16000)
+        segs, _ = model.transcribe(np.asarray(y, dtype="float32"), beam_size=5, language="en")
+        out.append(" ".join(s.text.strip() for s in segs))
+    return out
 
 def main():
     ap = argparse.ArgumentParser()
