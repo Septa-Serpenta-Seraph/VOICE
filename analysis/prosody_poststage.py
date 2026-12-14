@@ -461,6 +461,19 @@ def render_plan_v3(plan, genome, overrides=None):
     if overrides.get("vowel_gate", True):
         source = source * vowel_mask
 
+    # Syllable-level amplitude dynamics (Gate 3 lever, off by default): the rendered sentences
+    # carry LESS envelope movement than real speech (spread 8.1 dB against a human's 12.1), and
+    # an unmodulated wall of sound is a plausible part of "a hand over the mouth" texture. A
+    # stress-marked gain of 0.8/1.0/1.25 smoothed over 30 ms is the smallest honest version.
+    if overrides.get("stress_amp"):
+        amp = np.ones(n_total)
+        for seg in plan.segments:
+            if seg.voiced:
+                amp[int(seg.t0 * SR):min(int(seg.t1 * SR), n_total)] = \
+                    {0: 0.8, 1: 1.0, 2: 1.25}.get(int(seg.stress), 1.0)
+        amp = gaussian_filter1d(amp, sigma=max(1, int(0.03 * SR)))
+        source = source * amp
+
     # Run resonators
     output = np.zeros(n_total)
     resonator_state = {}
