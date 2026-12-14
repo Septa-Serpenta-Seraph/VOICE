@@ -371,6 +371,18 @@ def render_plan_v3(plan, genome, overrides=None):
     # Build F0 track
     f0_track = build_f0_track(plan, n_total, f0_target=f0_target)
 
+    # Phase-6 hook: an externally supplied control track replaces the planner's own for that
+    # parameter. This is the interface a learned drive would use (predict the control, keep the
+    # synth and the genome identity), and it is also how a control trajectory measured from
+    # ANOTHER voice can be transplanted to test whether this engine can be intelligible at all
+    # when its control is good.
+    ext_f0 = overrides.get("f0_track_array")
+    if ext_f0 is not None:
+        e = np.asarray(ext_f0, dtype=float)[:n_total]
+        if len(e) < n_total:
+            e = np.concatenate([e, np.full(n_total - len(e), e[-1] if len(e) else 190.0)])
+        f0_track = np.clip(e, 75.0, 600.0)
+
     # Build formant tracks
     anchor = genome["filter"]["neutral_anchor"]
     default_formants = {
@@ -422,6 +434,17 @@ def render_plan_v3(plan, genome, overrides=None):
     formant_tracks = apply_transitions(
         plan, genome, formant_tracks,
         f3_scale=overrides.get("f3_scale"))
+
+    # Phase-6 hook (see the f0 override above): externally supplied formant tracks.
+    ext_fmt = overrides.get("formant_tracks")
+    if ext_fmt:
+        for kname, arr in ext_fmt.items():
+            if kname not in formant_tracks:
+                continue
+            a = np.asarray(arr, dtype=float)[:n_total]
+            if len(a) < n_total:
+                a = np.concatenate([a, np.full(n_total - len(a), a[-1] if len(a) else 500.0)])
+            formant_tracks[kname] = a
 
     # Voicing mask
     voicing_mask = np.zeros(n_total)
