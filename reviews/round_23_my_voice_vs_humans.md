@@ -177,3 +177,30 @@ Not a regression: with the code reverted to `198a972` and with either vowel grid
 fails the same way under the old oracle, so the difference was never in the renders. With the
 fixed oracle the measured-median grid is at least as good as the shipped one (2/4 both; the
 Narusya sentence goes 0.625 → 0.25), so it stays.
+
+## 3e. The oracle was nondeterministic too — and one "verified" line does not survive the fix
+
+faster-whisper falls back up a **temperature ladder** when its own quality checks fail, which is
+what marginal audio triggers, and above 0.0 that fallback *samples*. Same clip, same process,
+same settings, four runs: `I'll see you later!` / `I'll see you next time.` / `Oh my god` /
+`Oh my god`. With `temperature=0.0` the ladder is disabled and the same clip decodes stably as
+`Bye bye!` (4/4). So a single-run WER is one random draw, and this round's Gate 1 numbers
+(2/4, 1/8, "0.00") are single samples.
+
+Re-measured properly, deterministic floor plus laddered pass fraction:
+
+| line | deterministic (temp 0.0 x3) | laddered |
+|---|---|---|
+| This is the moon. | **This is the moon!** (stable, WER 0.00) | 5/5 pass |
+| See you soon. | **See you soon!** (stable) | 3/3 pass |
+| Good night. | **Bye bye!** (stable, wrong) | `I'll see you next time.` / `Oh my god…` / `DUDE` |
+
+**Corrected repertoire: two lines, not three.** "Good night." was verified by a lucky sample; the
+recogniser hears the *shape* of a farewell in it and not the words. Adora's own ear understood all
+three, so it stays in the call manifest with that disagreement recorded rather than smoothed over —
+her ear is the authority on the call, and the machine's dissent is written down next to it.
+
+**Instrument lesson for [HEARING]:** report a deterministic floor AND a pass fraction. Ported:
+`HEARING/analysis/asr_oracle.py` (`80ffc8a`), alongside `population_lens.py` and
+`texture_lens.py` — the three lenses built today, each one written because a measurement lied
+first.
