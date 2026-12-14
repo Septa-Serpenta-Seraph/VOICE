@@ -206,12 +206,62 @@ recogniser to identify. **Hypothesis (testable, and the reason for the next run)
 real human speech than on the clone. `oracle_on_humans.py` is running over all 48 women to
 answer that directly.
 
-## 11. Next
+## 12. The oracle answered, and the assay is invalid
 
-1. Finish the oracle-on-humans run. If humans score below the clone, the hVd assay needs a
-   different scoring rule (per-vowel bands, not a recogniser's word match).
-2. Re-run the hVd assay with the human audio and the v5 bands as the reference.
-3. Then back to the synth itself, with an instrument that finally reports honest numbers.
+`oracle_on_humans.py` ran faster-whisper base (the same recogniser the hVd assay uses) over
+**all 48 women saying the same eight words**, real human audio:
+
+| word | correct | rate | heard as |
+|---|---|---|---|
+| head /ɛ/ | 47/48 | **98%** | — |
+| hud /ʌ/ | 41/48 | **85%** | hard, hod, hone |
+| hood /ʊ/ | 35/48 | **73%** | horde, heard, hod |
+| hod /ɑ/ | 6/48 | 12% | hard x17, had x11, hud x10 |
+| heed /i/ | 1/48 | **2%** | head x39, heat x5, heard |
+| had /æ/ | 0/48 | **0%** | head x47, hand |
+| hid /ɪ/ | 0/48 | **0%** | head x47, hit |
+| who'd /u/ | 0/48 | **0%** | hood x27, food x10, hold x5 |
+| **TOTAL** | **130/384** | **34%** | |
+
+Scores for the same oracle on the same eight words, for comparison:
+
+| material | oracle score |
+|---|---|
+| pocket-clone renders (the "natural" reference) | **6/8 = 75%** |
+| the synth | 2/8 = 25% |
+| **real human women** | **130/384 = 34%** |
+
+**The recogniser scores the clone at 75% on a task where real human speech scores 34%.** The
+clone's vowel space is exaggerated (§10), and an exaggerated vowel is easier for a
+recogniser. So:
+
+- The "6/8" bar is **not a human bar.** It is an exaggeration bar; genuine human speech would
+  fail it.
+- The synth's 25% is **near the human rate of 34%** — while the shape of the comparison
+  (synth below clone) was never about the synth being unintelligible; it was about the synth
+  not being as extreme as the reference.
+- The words the synth fails hardest on (`heed`, `hid`) are words **humans fail 100% of the
+  time.** The assay's entire discriminating power lives in `head`, `hud`, `hood` and (weakly)
+  `hod`.
+
+**Ruling: the hVd word-match assay is retired as an intelligibility measure.** A test where
+the reference scores 75% and the population scores 34% is measuring exaggeration, not
+intelligibility. Replacement measures already exist or are cheap:
+
+1. **Formant-space distance** to the 48-women bands from the same instrument (v5) — the
+   measure §10 starts, which is now validated to 6.7% / 8.9% mean error.
+2. **Confusion-pattern similarity**: does the synth's confusion matrix look like the human
+   one? Human confusions are dominated by a systematic mapping (`/æ/`→ɛ, `/ɪ/`→ɛ, `/u/`→ʊ),
+   not by noise — so a synth that confuses the *same way* is doing what humans do.
+3. A graded intelligibility measure with human headroom, not a floor-level recogniser.
+
+## 13. Next
+
+1. Record the human confusion matrix as the reference pattern (`data/oracle_human_women.json`
+   holds all 384 outcomes).
+2. Score the synth against **confusion-pattern similarity + formant distance**, both against
+   human data, and drop the recogniser's word-match as the pass/fail gate.
+3. Then back to the synth itself — with instruments that finally report honest numbers.
 
 ## Reproduce
 

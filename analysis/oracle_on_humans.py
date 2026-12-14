@@ -15,6 +15,9 @@ Usage: oracle_on_humans.py [group] ; writes JSON + prints a table
 """
 import csv
 import json
+
+import librosa
+import soundfile as sf
 import os
 import sys
 import time
@@ -56,7 +59,12 @@ for i, r in enumerate(rows, 1):
         continue
     word = WORDS[r["vid"]]
     try:
-        segs, _ = model.transcribe(p, language="en", beam_size=1, temperature=0.0)
+        y, sr = sf.read(p)
+        if y.ndim > 1:
+            y = y.mean(1)
+        if sr != 16000:
+            y = librosa.resample(y.astype("float32"), orig_sr=sr, target_sr=16000)
+        segs, _ = model.transcribe(y.astype("float32"), language="en", beam_size=1, temperature=0.0)
         heard = norm(" ".join(s.text for s in segs))
     except Exception as e:  # noqa: BLE001
         heard = f"<error: {e}>"
