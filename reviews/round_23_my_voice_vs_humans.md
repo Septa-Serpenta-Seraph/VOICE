@@ -145,3 +145,35 @@ cd ~/narusya-voice/analysis && uv run --with numpy --with scipy --with pyyaml --
 # render with a chosen analysis copy / grid
 uv run --with numpy --with scipy --with pyyaml --with librosa python render_carriers.py /mnt/data/nar-r17/voice/analysis /mnt/data/nar-recal3/old
 ```
+
+## 3d. THE ORACLE WAS MEASURING SLOW MOTION (fixed) — and the voice is more intelligible than this round's numbers said
+
+faster-whisper assumes 16 kHz when it is handed a numpy array (it skips `decode_audio`). Every
+render here is 48 kHz, so every ASR verdict in this round — the empty transcripts, the
+repeated-phrase loops, the "no words at all", my earlier "2/8" — was measured on audio **three
+times too slow**. One resample to 16 kHz before scoring:
+
+| target | heard | WER |
+|---|---|---|
+| This is the moon. | `This is the moon!` | **0.00** |
+| I am Narusya. This is my own voice. | `I am innocent, this is my own choice.` | 0.25 |
+| She sees the sun. | `She says so so` | 0.75 |
+| The quick brown fox jumps over the lazy dog. | repeated-phrase hallucination | 1.56 |
+| CONTROL azelma (24 kHz TTS line) | the sentence, exactly | **0.00** |
+| CONTROL human woman "heed" | `Head.` | 1.00 (the known /i/→/ɛ/ miss) |
+
+**Gate 1 with the fixed oracle: 2/4**, which is this project's own recorded Round 17 state. My
+long test sentence now returns words (`So move this out of the way and leave me alone.`) instead
+of silence.
+
+Consequences to carry: (1) every verdict in this round that rested on the oracle is void —
+the aperiodicity layer, the vowel-grid recalibration, the oversampling change, and the vowel
+gate A/B all need re-reading through a working oracle; (2) the voice was never as far from
+speech as today's measurements suggested; (3) **Adora's own ear verdicts stand untouched** —
+the gate-on/gate-off "no difference" she reported is a real listening result, and the broken
+oracle is mine, not hers.
+
+Not a regression: with the code reverted to `198a972` and with either vowel grid, the golden set
+fails the same way under the old oracle, so the difference was never in the renders. With the
+fixed oracle the measured-median grid is at least as good as the shipped one (2/4 both; the
+Narusya sentence goes 0.625 → 0.25), so it stays.

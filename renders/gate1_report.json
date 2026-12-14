@@ -8,18 +8,18 @@
     },
     {
       "target": "She sees the sun.",
-      "hypothesis": "She sees the sun.",
+      "hypothesis": "She sees the sun!",
       "wer": 0.0
     },
     {
       "target": "The quick brown fox jumps over the lazy dog.",
-      "hypothesis": "I'm so sorry, I'm not a god damn I'm so sorry I'm not a god damn",
-      "wer": 1.7777777777777777
+      "hypothesis": "I shouldn't have not got some soldiers to let me go",
+      "wer": 1.2222222222222223
     },
     {
       "target": "I am Narusya. This is my own voice.",
-      "hypothesis": "I am the nurse, the nurse, this is my nurse",
-      "wer": 0.75
+      "hypothesis": "I'm gonna snorke This is my choice",
+      "wer": 0.625
     }
   ],
   "passed": 2,
