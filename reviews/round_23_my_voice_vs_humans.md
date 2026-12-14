@@ -99,6 +99,42 @@ through `~/.hermes/scripts/tts_call_provider.sh`, registered as provider `call_a
 verified end to end (the TTS tool reports `provider: call_azelma` and writes an OGG). The
 ElevenLabs-derived Nar clone is not used in calls, per her instruction.
 
+## 3c. The aperiodicity layer was reading hardcoded defaults, not the genome (fixed) — and it is not the whole story
+
+Adora's ear on both versions: *"someone rapidly putting their hand over their mouth and removing
+it while making an aaaahhhh sound. Not speech,"* plus *"I could however make out pauses and
+different stops between sounds."* So: the segment/timing path works, the voiced quality does not.
+
+Following that: `aperiodicity_with_voicing` was called without targets, so it used a module
+default list instead of the genome's calibrated values. `aperiodicity.add_aperiodicity` walks
+six bands and gives every band that is not `raven_grain` or `sibilance` the "breathiness" level,
+whose default is **−30 dB**. The genome never states a noise-breathiness level anywhere (its
+`effects.breath` is micro_dips, amplitude dips, explicitly "not silence"). So four bands
+(0–500, 500–1000, 3000–5000, 9000–16000 Hz) each got −30 dB noise relative to their own harmonic
+energy, during every vowel.
+
+**Fixed:** `aperiodicity_targets_from_genome()` builds the target dict from the genome
+(raven −57 dB, sibilance 0.07 dB shelf, every unmapped band OFF at −120 dB, the genome's own
+convention), and `render_plan_v3` passes it. `prosody_poststage`'s fallback default is corrected
+to OFF as well so no path can silently reintroduce it.
+
+**What it did and did not do.** The audio changes (rms 0.0994 → 0.1002) but the sentence still
+does not transcribe: faster-whisper base returns a *repeated* phrase ("I'm gonna have to go back
+to the car." four times), which is the classic hallucination signature on non-speech; the small
+model returns nothing; the eight carriers return nothing in both before and after. **The layer
+was a real bug and fixing it did not restore intelligibility.**
+
+**And a retraction of my own number from §3c draft:** the "219 dips >12 dB in 2.78 s" I read as
+an amplitude-chopped envelope is an artifact of my 5 ms smoothing window. F0 is 190 Hz, so the
+glottal pulses are 5.26 ms apart and a 5 ms window counts the pulses themselves. The dip count
+measures my window, not the voice.
+
+**Where that leaves the real cause:** the glottal source is gated to vowel segments only
+(`source = source * vowel_mask`), so consonants carry noise but no voicing. Combined with a
+single LF source quality across all vowels, that is a plausible source of "an aaaah with the
+mouth covered", and it is upstream of every post-stage effect. Investigating it needs a speech
+quality measure that is not at its floor, not a recogniser.
+
 ## Reproduce
 
 ```bash

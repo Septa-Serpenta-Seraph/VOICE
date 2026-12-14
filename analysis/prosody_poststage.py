@@ -226,6 +226,35 @@ def pitch_locked_sub_bass(f0_track, sr=SR, level_db=SUB_BASS_LEVEL_DB,
     return amp * np.sin(phase) * lfo
 
 
+def aperiodicity_targets_from_genome(genome):
+    """The genome's calibrated aperiodicity, and nothing else.
+
+    `aperiodicity.add_aperiodicity` walks six bands and gives every band that is not
+    raven_grain or sibilance the "breathiness" level. Its module default is -30 dB, which the
+    genome never specifies anywhere: the genome's `effects.breath` is micro_dips (5-15 ms
+    amplitude dips), not noise. With that default, four bands (0-500, 500-1000, 3000-5000,
+    9000-16000 Hz) each received -30 dB noise relative to their own harmonic energy during
+    every vowel — a broadband hiss and rumble under the speech, and the reason a sentence that
+    Adora described as "someone putting their hand over their mouth while going aaaahhhh"
+    produced no words for a recogniser. Unmapped bands are OFF (the genome's own convention,
+    used for the aspiration knob: level_db -120 = OFF).
+    """
+    off = -120.0
+    eff = genome.get("effects", {}) if genome else {}
+    raven = eff.get("raven_grain", {}) or {}
+    sib = eff.get("sibilance", {}) or {}
+    shelf = sib.get("shelf_db", 0.07)
+    if isinstance(shelf, (list, tuple)):
+        shelf = float(np.mean(shelf))
+    return {
+        "raven_grain": {"band": tuple(raven.get("band_hz", [1000, 3000])),
+                        "level_db": float(raven.get("level_db", -57.0))},
+        "sibilance": {"band": tuple(sib.get("band_hz", [5000, 9000])),
+                      "shelf_db": float(shelf)},
+        "breathiness": {"band": (0, 16000), "level_db": off},
+    }
+
+
 def aperiodicity_with_voicing(signal, voicing_mask, sr=SR, targets=None, seed=42):
     """Apply aperiodicity with voicing mask (no noise under pauses/unvoiced)."""
     from aperiodicity import add_aperiodicity
@@ -234,7 +263,9 @@ def aperiodicity_with_voicing(signal, voicing_mask, sr=SR, targets=None, seed=42
         targets = {
             "raven_grain": {"band": (1000, 3000), "level_db": -57.0},
             "sibilance": {"band": (5000, 9000), "shelf_db": 0.07},
-            "breathiness": {"band": (0, 16000), "level_db": -30.0},
+            # OFF, not -30: see aperiodicity_targets_from_genome. The genome has no broadband
+            # noise-breathiness level, and inventing one buries the speech.
+            "breathiness": {"band": (0, 16000), "level_db": -120.0},
         }
 
     # Apply aperiodicity to full signal
@@ -477,8 +508,10 @@ def render_plan_v3(plan, genome, overrides=None):
                                  sigma=max(1, int(0.005 * SR)))
     output = output + sub * sub_gate
 
-    # 3. Aperiodicity with voicing mask
-    output = aperiodicity_with_voicing(output, voicing_mask, SR, seed=plan.style.seed)
+    # 3. Aperiodicity with voicing mask — targets come from the genome, never a module default
+    output = aperiodicity_with_voicing(output, voicing_mask, SR,
+                                       targets=aperiodicity_targets_from_genome(genome),
+                                       seed=plan.style.seed)
 
     # 4. Micro-dips at event positions
     for event in plan.events:
